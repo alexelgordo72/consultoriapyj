@@ -85,7 +85,7 @@ class LoggroParser {
 
   async parse(filePath, options = {}) {
     const {
-      periodYear = 2025,
+      periodYear = 2025, cutoffDate = '',
       sourceRole = 'empresa',
       sharePercentage = 100
     } = options;
@@ -99,13 +99,11 @@ class LoggroParser {
     let allRecords = [];
     const detectedPeriods = new Set();
 
-    const datosSheets = sheetNames.filter(name => /^datos\s*\d{4}$/i.test(name.trim()));
+    const datosSheets = sheetNames.filter(name => /^datos\s*(\d{2}|\d{4})$/i.test(name.trim()));
 
     if (datosSheets.length > 0) {
       for (const sName of datosSheets) {
-        const yearMatch = sName.match(/(\d{4})/);
-        const yr = yearMatch ? parseInt(yearMatch[1], 10) : periodYear;
-        const pDate = `${yr}-12-31`;
+        const m=sName.match(/(\d{2,4})$/);let yr=m?parseInt(m[1],10):periodYear;if(yr<100)yr+=2000;const pDate=(cutoffDate&&cutoffDate.startsWith(String(yr)))?cutoffDate:`${yr}-12-31`;
         const rows = this.extractSheetRows(workbook.Sheets[sName], pDate, sourceRole, shareFactor);
         if (rows.length > 0) {
           allRecords = allRecords.concat(rows);
@@ -114,13 +112,13 @@ class LoggroParser {
       }
 
       if (sheetNames.includes('Hoja1')) {
-        const pDate = `${periodYear}-12-31`;
+        const pDate = cutoffDate || `${periodYear}-12-31`;
         const tpRows = this.extractSheetRows(workbook.Sheets['Hoja1'], pDate, sourceRole, shareFactor)
           .filter(r => r.thirdPartyNit && Math.abs(r.closingBalance) > 0);
         allRecords = allRecords.concat(tpRows);
       }
     } else {
-      const pDate = `${periodYear}-12-31`;
+      const pDate = cutoffDate || `${periodYear}-12-31`;
       for (const sName of sheetNames) {
         const rows = this.extractSheetRows(workbook.Sheets[sName], pDate, sourceRole, shareFactor);
         if (rows.length > 0) {

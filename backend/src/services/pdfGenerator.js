@@ -23,6 +23,7 @@ class PDFGenerator {
     return new PDFDocument({ size: 'A4', margin: 45, bufferPages: true });
   }
 
+  fmtDate(v){const M=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?(+m[3])+' DE '+M[+m[2]-1]+' DE '+m[1]:'31 DE DICIEMBRE DE '+v;}
   addHeader(doc, client, title, yearCurrent, yearPrev) {
     doc.font('Helvetica-Bold').fontSize(12)
       .text((client.name || 'EMPRESA CONSULTADA').toUpperCase(), this.left, 42, { align: 'center', width: this.width });
@@ -32,7 +33,7 @@ class PDFGenerator {
     doc.font('Helvetica-Bold').fontSize(11)
       .text(title.toUpperCase(), { align: 'center', width: this.width });
     doc.font('Helvetica').fontSize(9)
-      .text(`AL 31 DE DICIEMBRE DE ${yearCurrent} Y AL 31 DE DICIEMBRE DE ${yearPrev}`, { align: 'center', width: this.width });
+      .text(`AL ${this.fmtDate(yearCurrent)} Y AL ${this.fmtDate(yearPrev)}`, { align: 'center', width: this.width });
     doc.fontSize(8).fillColor('#555555')
       .text('Cifras expresadas en pesos colombianos - COP$', { align: 'center', width: this.width });
     doc.fillColor('#000000').moveDown(0.6);
@@ -44,9 +45,9 @@ class PDFGenerator {
     if (doc.y > 680) doc.addPage();
     doc.moveDown(1.8);
     const y = doc.y;
-    const colW = 160;
+    const colW = client.auditor_name ? 160 : 245;
 
-    doc.moveTo(this.left, y).lineTo(this.left + colW - 10, y).strokeColor('#333333').lineWidth(0.7).stroke();
+    doc.moveTo(this.left, y).lineTo(this.left + colW - 15, y).strokeColor('#333333').lineWidth(0.7).stroke();
     doc.moveTo(this.left + colW, y).lineTo(this.left + colW * 2 - 10, y).stroke();
     if (client.auditor_name) {
       doc.moveTo(this.left + colW * 2, y).lineTo(this.left + colW * 3 - 5, y).stroke();
@@ -115,10 +116,14 @@ class PDFGenerator {
   generateBalanceSheet(st, outputPath) {
     const doc = this.createDoc();
     const { client, yearCurrent, yearPrev, esf } = st;
-    this.addHeader(doc, client, 'ESTADO DE SITUACIÓN FINANCIERA', yearCurrent, yearPrev);
+    const hasCons=Math.abs(esf.efectivoCons)+Math.abs(esf.deudoresCpCons)+Math.abs(st.eri.ingresosOrdCons)>0;
+    const fp=(x,b)=>b?((x/b)*100).toFixed(1)+'%':'0.0%';
+    const taC=esf.totalActivoCurr,taP=esf.totalActivoPrev,tpC=esf.totalPasivoCurr,tpP=esf.totalPasivoPrev,ptC=esf.totalPatrimonioCurr,ptP=esf.totalPatrimonioPrev;
+    this.addHeader(doc, client, 'ESTADO DE SITUACIÓN FINANCIERA', st.cutoffCurr || yearCurrent, st.cutoffPrev || yearPrev);
 
-    const w = [215, 35, 85, 85, 85];
-    this.drawTableRow(doc, ['CONCEPTO', 'Nota', 'Empresa', `Consolidado ${yearCurrent}`, `Consolidado ${yearPrev}`], w, { bold: true, bg: '#E8EEF5', hasNote: true, height: 18 });
+    const w=hasCons?[215,35,85,85,85]:[185,28,74,34,74,34,76];
+    const hd=hasCons?['CONCEPTO','Nota','Empresa',`Cons. ${yearCurrent}`,`Cons. ${yearPrev}`]:['CONCEPTO','Nota',st.cutoffCurr||yearCurrent,'%',st.cutoffPrev||yearPrev,'%','Var. $'];
+    this.drawTableRow(doc,hd,w,{bold:true,bg:'#E8EEF5',hasNote:true,height:18,size:7.3});
 
     const rows = [
       { c: ['ACTIVOS CORRIENTES', '', '', '', ''], bold: true },
@@ -153,7 +158,13 @@ class PDFGenerator {
       { c: ['TOTAL PASIVO Y PATRIMONIO', '', this.fmt(esf.totalPasivoPatrimonioCurr - st.eri.utilidadNetaCons), this.fmt(esf.totalPasivoPatrimonioCurr), this.fmt(esf.totalPasivoPatrimonioPrev)], bold: true, bg: '#D9E1F2', height: 18 }
     ];
 
-    rows.forEach(r => this.drawTableRow(doc, r.c, w, { bold: r.bold, bg: r.bg, hasNote: true, height: r.height }));
+    let sc='A';
+    rows.forEach(r=>{const l=r.c[0];
+      if(l==='PASIVOS CORRIENTES')sc='P';if(l==='PATRIMONIO')sc='Pt';if(l==='TOTAL PASIVO Y PATRIMONIO')sc='A';
+      if(hasCons||!r.c[3])this.drawTableRow(doc,hasCons?r.c:[l,r.c[1],r.c[3],'','',r.c[4],''],w,{bold:r.bold,bg:r.bg,hasNote:true,height:r.height,size:7.3});
+      else{const pv=v=>Number(String(v).replace(/[^\d-]/g,''))||0,c=pv(r.c[3]),pr=pv(r.c[4]);
+        const bC=sc==='A'?taC:sc==='P'?tpC:ptC,bP=sc==='A'?taP:sc==='P'?tpP:ptP;
+        this.drawTableRow(doc,[l,r.c[1],r.c[3],fp(c,bC),r.c[4],fp(pr,bP),this.fmt(c-pr)],w,{bold:r.bold,bg:r.bg,hasNote:true,height:r.height,size:7.3});}});
     this.addSignatures(doc, client);
     return this.writePdf(doc, outputPath);
   }
@@ -162,7 +173,7 @@ class PDFGenerator {
   generateIncomeStatement(st, outputPath) {
     const doc = this.createDoc();
     const { client, yearCurrent, yearPrev, eri } = st;
-    this.addHeader(doc, client, 'ESTADO DE RESULTADOS INTEGRAL', yearCurrent, yearPrev);
+    this.addHeader(doc, client, 'ESTADO DE RESULTADOS INTEGRAL', st.cutoffCurr || yearCurrent, st.cutoffPrev || yearPrev);
 
     const w = [215, 35, 85, 85, 85];
     this.drawTableRow(doc, ['CONCEPTO', 'Nota', 'Empresa', `Consolidado ${yearCurrent}`, `Consolidado ${yearPrev}`], w, { bold: true, bg: '#E8EEF5', hasNote: true, height: 18 });
@@ -183,6 +194,7 @@ class PDFGenerator {
       { c: ['GANANCIA DEL AÑO', '', this.fmt(eri.utilidadNetaEmp), this.fmt(eri.utilidadNetaCurr), this.fmt(eri.utilidadNetaPrev)], bold: true, bg: '#D9E1F2', height: 18 }
     ];
 
+    if (+client.shares_count > 0) rows.push({c:['Ganancia (Pérdida) por Acción ('+Number(client.shares_count).toLocaleString('es-CO')+' acc.)','','',this.fmt(st.upaCurr),this.fmt(st.upaPrev)],bold:true,bg:'#EEF2F7'});
     rows.forEach(r => this.drawTableRow(doc, r.c, w, { bold: r.bold, bg: r.bg, hasNote: true, height: r.height }));
     this.addSignatures(doc, client);
     return this.writePdf(doc, outputPath);
@@ -192,7 +204,7 @@ class PDFGenerator {
   generateCashFlow(st, outputPath) {
     const doc = this.createDoc();
     const { client, yearCurrent, yearPrev, efc } = st;
-    this.addHeader(doc, client, 'ESTADO DE FLUJOS DE EFECTIVO (MÉTODO INDIRECTO)', yearCurrent, yearPrev);
+    this.addHeader(doc, client, 'ESTADO DE FLUJOS DE EFECTIVO (MÉTODO INDIRECTO)', st.cutoffCurr || yearCurrent, st.cutoffPrev || yearPrev);
 
     const w = [350, 40, 115];
     this.drawTableRow(doc, ['ACTIVIDADES Y PARTIDAS', 'Nota', `Consolidado ${yearCurrent}`], w, { bold: true, bg: '#E8EEF5', hasNote: true, height: 18 });
@@ -230,7 +242,7 @@ class PDFGenerator {
   generateEquityStatement(st, outputPath) {
     const doc = this.createDoc();
     const { client, yearCurrent, yearPrev, ecp, esf } = st;
-    this.addHeader(doc, client, 'ESTADO DE CAMBIOS EN EL PATRIMONIO DE LOS ACCIONISTAS', yearCurrent, yearPrev);
+    this.addHeader(doc, client, 'ESTADO DE CAMBIOS EN EL PATRIMONIO DE LOS ACCIONISTAS', st.cutoffCurr || yearCurrent, st.cutoffPrev || yearPrev);
 
     const w = [285, 110, 110];
     this.drawTableRow(doc, ['CONCEPTO PATRIMONIAL', `Consolidado ${yearCurrent}`, `Consolidado ${yearPrev}`], w, { bold: true, bg: '#E8EEF5', height: 18 });
@@ -260,7 +272,7 @@ class PDFGenerator {
   generateIndicators(st, outputPath) {
     const doc = this.createDoc();
     const { client, yearCurrent, yearPrev, indicators, esf, eri } = st;
-    this.addHeader(doc, client, 'INDICADORES FINANCIEROS Y ANÁLISIS DE SOLVENCIA', yearCurrent, yearPrev);
+    this.addHeader(doc, client, 'INDICADORES FINANCIEROS Y ANÁLISIS DE SOLVENCIA', st.cutoffCurr || yearCurrent, st.cutoffPrev || yearPrev);
 
     const w = [245, 130, 65, 65];
     this.drawTableRow(doc, ['INDICADOR FINANCIERO', 'Fórmula Aplicada', `${yearCurrent}`, `${yearPrev}`], w, { bold: true, bg: '#E8EEF5', height: 18 });
@@ -300,7 +312,7 @@ class PDFGenerator {
   generateNotes(st, outputPath) {
     const doc = this.createDoc();
     const { client, yearCurrent, yearPrev, notesDetail, thirdParties, esf, eri, efc } = st;
-    this.addHeader(doc, client, "NOTAS A LOS ESTADOS FINANCIEROS BAJO NIIF", yearCurrent, yearPrev);
+    this.addHeader(doc, client, "NOTAS A LOS ESTADOS FINANCIEROS BAJO NIIF", st.cutoffCurr || yearCurrent, st.cutoffPrev || yearPrev);
 
     const addNoteSection = (num, title, bodyText, items = []) => {
       if (doc.y > 680) doc.addPage();
@@ -350,7 +362,7 @@ class PDFGenerator {
     );
 
     addNoteSection(2, "Bases de Preparación y Moneda Funcional",
-      `Los presentes Estados Financieros con corte al 31 de diciembre de ${yearCurrent} y comparativos al 31 de diciembre de ${yearPrev} han sido preparados de acuerdo con las Normas de Información Financiera aceptadas en Colombia (NCIF / NIIF para Pymes, Decreto 2420 de 2015 y sus modificatorios). Las cifras se expresan en pesos colombianos (COP$), moneda funcional y de presentación de la compañía.`
+      `Los presentes Estados Financieros con corte al ${this.fmtDate(st.cutoffCurr||yearCurrent).toLowerCase()} y comparativos al ${this.fmtDate(st.cutoffPrev||yearPrev).toLowerCase()} han sido preparados de acuerdo con las Normas de Información Financiera aceptadas en Colombia (NCIF / NIIF para Pymes, Decreto 2420 de 2015 y sus modificatorios). Las cifras se expresan en pesos colombianos (COP$), moneda funcional y de presentación de la compañía.`
     );
 
     addNoteSection(3, "Políticas Contables Significativas",
@@ -400,11 +412,11 @@ class PDFGenerator {
   generateCertification(st, outputPath) {
     const doc = this.createDoc();
     const { client, yearCurrent, yearPrev } = st;
-    this.addHeader(doc, client, 'CERTIFICACIÓN DE LOS ESTADOS FINANCIEROS', yearCurrent, yearPrev);
+    this.addHeader(doc, client, 'CERTIFICACIÓN DE LOS ESTADOS FINANCIEROS', st.cutoffCurr || yearCurrent, st.cutoffPrev || yearPrev);
 
     doc.moveDown(0.5);
     doc.font('Helvetica').fontSize(10).text(
-      `Los suscritos Representante Legal y Contador Público de ${client.name}, con NIT ${client.nit || 'N/A'}, en cumplimiento de lo establecido en el artículo 37 de la Ley 222 de 1995, certificamos que los Estados Financieros al 31 de diciembre de ${yearCurrent} comparativos con el 31 de diciembre de ${yearPrev} (Estado de Situación Financiera, Estado de Resultados Integral, Estado de Cambios en el Patrimonio, Estado de Flujos de Efectivo y sus respectivas Notas), han sido fielmente tomados de los libros oficiales de contabilidad y que antes de ser puestos a disposición de los accionistas y de terceros se han verificado previamente las siguientes afirmaciones contenidas en ellos:`,
+      `Los suscritos Representante Legal y Contador Público de ${client.name}, con NIT ${client.nit || 'N/A'}, en cumplimiento de lo establecido en el artículo 37 de la Ley 222 de 1995, certificamos que los Estados Financieros al ${this.fmtDate(st.cutoffCurr||yearCurrent).toLowerCase()} comparativos con el ${this.fmtDate(st.cutoffPrev||yearPrev).toLowerCase()} (Estado de Situación Financiera, Estado de Resultados Integral, Estado de Cambios en el Patrimonio, Estado de Flujos de Efectivo y sus respectivas Notas), han sido fielmente tomados de los libros oficiales de contabilidad y que antes de ser puestos a disposición de los accionistas y de terceros se han verificado previamente las siguientes afirmaciones contenidas en ellos:`,
       { align: 'justify', lineGap: 4 }
     );
 
@@ -432,7 +444,7 @@ class PDFGenerator {
   generateAuditReport(st, outputPath) {
     const doc = this.createDoc();
     const { client, yearCurrent, yearPrev } = st;
-    this.addHeader(doc, client, 'DICTAMEN DEL REVISOR FISCAL', yearCurrent, yearPrev);
+    this.addHeader(doc, client, 'DICTAMEN DEL REVISOR FISCAL', st.cutoffCurr || yearCurrent, st.cutoffPrev || yearPrev);
 
     doc.font('Helvetica-Bold').fontSize(10).text(`A los Señores Accionistas de ${client.name}`);
     doc.moveDown(0.6);
@@ -440,7 +452,7 @@ class PDFGenerator {
     const secciones = [
       {
         t: 'Opinión',
-        p: `He auditado los estados financieros adjuntos de ${client.name} (NIT ${client.nit || 'N/A'}), que comprenden el Estado de Situación Financiera al 31 de diciembre de ${yearCurrent} y ${yearPrev}, el Estado de Resultados Integral, el Estado de Cambios en el Patrimonio y el Estado de Flujos de Efectivo correspondientes a los ejercicios terminados en dichas fechas, así como el resumen de políticas contables significativas y otras notas explicativas. En mi opinión, los estados financieros mencionados presentan razonablemente, en todos los aspectos materiales, la situación financiera de la sociedad de conformidad con las Normas de Información Financiera aceptadas en Colombia.`
+        p: `He auditado los estados financieros adjuntos de ${client.name} (NIT ${client.nit || 'N/A'}), que comprenden el Estado de Situación Financiera al ${this.fmtDate(st.cutoffCurr||yearCurrent).toLowerCase()} y ${yearPrev}, el Estado de Resultados Integral, el Estado de Cambios en el Patrimonio y el Estado de Flujos de Efectivo correspondientes a los ejercicios terminados en dichas fechas, así como el resumen de políticas contables significativas y otras notas explicativas. En mi opinión, los estados financieros mencionados presentan razonablemente, en todos los aspectos materiales, la situación financiera de la sociedad de conformidad con las Normas de Información Financiera aceptadas en Colombia.`
       },
       {
         t: 'Fundamento de la Opinión',
@@ -470,12 +482,12 @@ class PDFGenerator {
   generateManagementReport(st, outputPath) {
     const doc = this.createDoc();
     const { client, yearCurrent, yearPrev, esf, eri, indicators } = st;
-    this.addHeader(doc, client, 'INFORME DE GESTIÓN DE LA ADMINISTRACIÓN', yearCurrent, yearPrev);
+    this.addHeader(doc, client, 'INFORME DE GESTIÓN DE LA ADMINISTRACIÓN', st.cutoffCurr || yearCurrent, st.cutoffPrev || yearPrev);
 
     doc.font('Helvetica-Bold').fontSize(10).text(`Señores Accionistas — ${client.name}`);
     doc.moveDown(0.5);
     doc.font('Helvetica').fontSize(9.5).text(
-      `En cumplimiento de los estatutos sociales y de lo dispuesto en el artículo 47 de la Ley 222 de 1995 (modificado por la Ley 603 de 2000), presento a consideración de la Asamblea General de Accionistas el Informe de Gestión correspondiente al ejercicio económico terminado el 31 de diciembre de ${yearCurrent}.`,
+      `En cumplimiento de los estatutos sociales y de lo dispuesto en el artículo 47 de la Ley 222 de 1995 (modificado por la Ley 603 de 2000), presento a consideración de la Asamblea General de Accionistas el Informe de Gestión correspondiente al ejercicio económico terminado el ${this.fmtDate(st.cutoffCurr||yearCurrent).toLowerCase()}.`,
       { align: 'justify', lineGap: 3 }
     );
     doc.moveDown(0.7);

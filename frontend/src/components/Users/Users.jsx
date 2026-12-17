@@ -10,7 +10,7 @@ const Users = () => {
     const loadUsers = async () => {
         try {
             const token = localStorage.getItem('token');
-            const response = await fetch('http://10.147.17.6:4000/api/auth/users', {
+            const response = await fetch((['5173','5174','4173'].includes(window.location.port)?'http://'+window.location.hostname+':4000':'')+'/api/auth/users', {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (response.ok) {

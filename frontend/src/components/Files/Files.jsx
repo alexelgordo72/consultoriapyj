@@ -5,7 +5,7 @@ const Files = ({ selectedClient, onProcessed }) => {
   const [files, setFiles] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
-  const [periodYear, setPeriodYear] = useState('2025');
+  const [cutoffDate, setCutoffDate] = useState('2026-10-31');
   const [sourceRole, setSourceRole] = useState('empresa');
   const [sharePercentage, setSharePercentage] = useState('100');
 
@@ -29,7 +29,7 @@ const Files = ({ selectedClient, onProcessed }) => {
     const formData = new FormData();
     formData.append('file', selectedFile);
     formData.append('clientId', selectedClient.id);
-    formData.append('periodYear', periodYear);
+    formData.append('cutoffDate',cutoffDate);formData.append('periodYear',cutoffDate.slice(0,4));
     formData.append('sourceRole', sourceRole);
     formData.append('sharePercentage', sourceRole === 'consorcio' ? sharePercentage : '100');
 
@@ -61,13 +61,7 @@ const Files = ({ selectedClient, onProcessed }) => {
     <div>
       <div className="upload-section" style={{ background: 'white', padding: '20px', borderRadius: '12px', marginBottom: '20px', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' }}>
         <div>
-          <label style={{ display: 'block', fontSize: '12px', marginBottom: '4px' }}>Año de Corte</label>
-          <select value={periodYear} onChange={e => setPeriodYear(e.target.value)} style={{ padding: '8px', borderRadius: '6px' }}>
-            <option value="2026">2026</option>
-            <option value="2025">2025</option>
-            <option value="2024">2024</option>
-            <option value="2023">2023</option>
-          </select>
+          <label style={{display:'block',fontSize:'12px'}}>Fecha de Corte</label><input type="date" value={cutoffDate} onChange={e=>setCutoffDate(e.target.value)} style={{padding:'7px',borderRadius:'6px'}}/>
         </div>
 
         <div>

@@ -155,6 +155,8 @@ const PUC_CATALOG = [
   { code: '7201', name: 'MANO DE OBRA DIRECTA', section: 'COSTO', group: 'COSTO_PRODUCCION', note: 20 },
   { code: '7205', name: 'GASTOS DE PERSONAL OPERACIONAL', section: 'COSTO', group: 'COSTO_PRODUCCION', note: 20 },
   { code: '7210', name: 'HONORARIOS OPERACIONAL', section: 'COSTO', group: 'COSTO_PRODUCCION', note: 20 },
+  { code: '7220', name: 'ARRENDAMIENTOS OPERACIONAL', section: 'COSTO', group: 'COSTO_PRODUCCION', note: 20 },
+  { code: '7260', name: 'DEPRECIACIONES OPERACIONAL', section: 'COSTO', group: 'COSTO_PRODUCCION', note: 20 },
   { code: '7225', name: 'CONTRIBUCIONES Y AFILIACIONES OPERACIONAL', section: 'COSTO', group: 'COSTO_PRODUCCION', note: 20 },
   { code: '7230', name: 'SEGUROS OPERACIONAL', section: 'COSTO', group: 'COSTO_PRODUCCION', note: 20 },
   { code: '7235', name: 'TRANSPORTE DE CARGA Y ACARREOS', section: 'COSTO', group: 'COSTO_PRODUCCION', note: 20 },
@@ -247,7 +249,7 @@ function classifyThirdPartyBucket(code) {
   return null;
 }
 
-function buildFinancialStatements({ client, rowsCurrent, rowsPrev, yearCurrent, yearPrev }) {
+function buildFinancialStatements({ client, rowsCurrent, rowsPrev, yearCurrent, yearPrev, cutoffCurr, cutoffPrev, overrides=[], adjCurr=[], adjPrev=[], cpSplitsCurr=[], cpSplitsPrev=[] }) {
   const byCode4 = new Map();
   const byExact = new Map();
   const tpBuckets = {
@@ -278,6 +280,7 @@ function buildFinancialStatements({ client, rowsCurrent, rowsPrev, yearCurrent, 
   };
 
   PUC_CATALOG.forEach(item => ensureCode4(item.code, item.name));
+  overrides.forEach(o=>{const e=ensureCode4(String(o.account_code).slice(0,4));e.group=o.niif_group;if(o.note_number)e.note=+o.note_number;});
 
   const processPeriodRows = (rows, isCurrent) => {
     const exactMap = new Map();
@@ -351,6 +354,8 @@ function buildFinancialStatements({ client, rowsCurrent, rowsPrev, yearCurrent, 
   processPeriodRows(rowsCurrent, true);
   processPeriodRows(rowsPrev, false);
 
+  adjCurr.forEach(a=>{ensureCode4(String(a.account_code).slice(0,4)).empCurr+=+a.amount||0;});
+  adjPrev.forEach(a=>{ensureCode4(String(a.account_code).slice(0,4)).empPrev+=+a.amount||0;});
   byCode4.forEach(entry => {
     entry.totCurr = entry.empCurr + entry.consCurr;
     entry.totPrev = entry.empPrev + entry.consPrev;
@@ -485,8 +490,9 @@ function buildFinancialStatements({ client, rowsCurrent, rowsPrev, yearCurrent, 
   const totalActivoPrev = activoCorrientePrev + activoNoCorrientePrev;
 
   // PASIVOS
-  const obligFinCpCurr = sumGroup('OBLIG_FIN_CP', 'totCurr');
-  const obligFinCpPrev = sumGroup('OBLIG_FIN_CP', 'totPrev');
+  const cpSh=l=>(l||[]).reduce((a,x)=>byCode4.get(String(x.account_code).slice(0,4))?.group==='OBLIG_FIN_LP'?a+(+x.cp_amount||0):a,0);const shC=cpSh(cpSplitsCurr),shP=cpSh(cpSplitsPrev);
+  const obligFinCpCurr = sumGroup('OBLIG_FIN_CP', 'totCurr')+shC;
+  const obligFinCpPrev = sumGroup('OBLIG_FIN_CP', 'totPrev')+shP;
 
   const acreedoresCpCurr = sumGroup('ACREEDORES_CP', 'totCurr');
   const acreedoresCpPrev = sumGroup('ACREEDORES_CP', 'totPrev');
@@ -503,8 +509,8 @@ function buildFinancialStatements({ client, rowsCurrent, rowsPrev, yearCurrent, 
   const pasivoCorrienteCurr = obligFinCpCurr + acreedoresCpCurr + impuestosCpCurr + laboralesCpCurr + provisionesCpCurr;
   const pasivoCorrientePrev = obligFinCpPrev + acreedoresCpPrev + impuestosCpPrev + laboralesCpPrev + provisionesCpPrev;
 
-  const obligFinLpCurr = sumGroup('OBLIG_FIN_LP', 'totCurr');
-  const obligFinLpPrev = sumGroup('OBLIG_FIN_LP', 'totPrev');
+  const obligFinLpCurr = sumGroup('OBLIG_FIN_LP', 'totCurr')-shC;
+  const obligFinLpPrev = sumGroup('OBLIG_FIN_LP', 'totPrev')-shP;
 
   const acreedoresLpCurr = sumGroup('ACREEDORES_LP', 'totCurr');
   const acreedoresLpPrev = sumGroup('ACREEDORES_LP', 'totPrev');
@@ -538,7 +544,7 @@ function buildFinancialStatements({ client, rowsCurrent, rowsPrev, yearCurrent, 
   const totalPasivoPatrimonioPrev = totalPasivoPrev + totalPatrimonioPrev;
 
   // ==================== 3. ESTADO DE FLUJOS DE EFECTIVO (MÉTODO INDIRECTO) ====================
-  const depreciacionPeriodo = getCode('5160', 'totCurr') + getCode('5165', 'totCurr') + getCode('5260', 'totCurr') + getCode('5265', 'totCurr') + getCode('7360', 'totCurr');
+  const depreciacionPeriodo = getCode('5160', 'totCurr') + getCode('5165', 'totCurr') + getCode('5260', 'totCurr') + getCode('5265', 'totCurr') + getCode('7260', 'totCurr')+getCode('7360', 'totCurr');
   const varDeudores = -(deudoresCpCurr + anticipoImpCurr + deudoresLpCurr - (deudoresCpPrev + anticipoImpPrev + deudoresLpPrev));
   const varInventarios = -(inventariosCurr - inventariosPrev);
   const varAnticipados = -((pagosAnticipadosCurr + intangiblesCurr) - (pagosAnticipadosPrev + intangiblesPrev));
@@ -596,8 +602,7 @@ function buildFinancialStatements({ client, rowsCurrent, rowsPrev, yearCurrent, 
 
   return {
     client,
-    yearCurrent,
-    yearPrev,
+    yearCurrent,yearPrev,cutoffCurr:cutoffCurr||`${yearCurrent}-12-31`,cutoffPrev:cutoffPrev||`${yearPrev}-12-31`,upaCurr:(+client.shares_count||0)>0?utilidadNetaCurr/(+client.shares_count):0,upaPrev:(+client.shares_count||0)>0?utilidadNetaPrev/(+client.shares_count):0,
     accountsLevel4: Array.from(byCode4.values()),
     thirdParties,
     esf: {
@@ -702,6 +707,9 @@ function buildFinancialStatements({ client, rowsCurrent, rowsPrev, yearCurrent, 
       nota4Efectivo: ['1105', '1110', '1120', '1125', '1210', '1225', '1255'].map(c => byCode4.get(c)).filter(Boolean),
       nota5Deudores: ['1305', '1308', '1330', '1340', '1350', '1365', '1370', '1380', '1399'].map(c => byCode4.get(c)).filter(Boolean),
       nota6AnticiposImp: [
+        {code:'135510',name:'Anticipo ICA',totCurr:getExact(true,'135510'),totPrev:getExact(false,'135510')},
+        {code:'135520',name:'Saldo a Favor Renta',totCurr:getExact(true,'135520'),totPrev:getExact(false,'135520')},
+        {code:'135595',name:'Autorretención Especial',totCurr:getExact(true,'135595'),totPrev:getExact(false,'135595')},
         { code: '1355', name: 'Anticipo de Impuestos y Contribuciones (Total)', totCurr: getCode('1355', 'totCurr'), totPrev: getCode('1355', 'totPrev') },
         { code: '135515', name: 'Retención en la Fuente a Favor', totCurr: getExact(true, '135515'), totPrev: getExact(false, '135515') },
         { code: '135517', name: 'Impuesto a las Ventas Retenido', totCurr: getExact(true, '135517'), totPrev: getExact(false, '135517') },
@@ -714,7 +722,7 @@ function buildFinancialStatements({ client, rowsCurrent, rowsPrev, yearCurrent, 
       nota15ObligFinLp: ['2105', '2115', '2195'].map(c => byCode4.get(c)).filter(Boolean),
       nota16AcreedoresLp: ['2205', '2335', '2355', '2380'].map(c => byCode4.get(c)).filter(Boolean),
       nota20Ingresos: ['4130', '4135', '4145', '4155', '4175'].map(c => byCode4.get(c)).filter(Boolean),
-      nota20Costos: ['6130', '6135', '6145', '6155', '7205', '7210', '7225', '7230', '7235', '7240', '7245', '7255', '7295', '7490'].map(c => byCode4.get(c)).filter(Boolean),
+      nota20Costos: ['6130', '6135', '6145', '6155', '7205', '7210', '7220', '7225', '7230', '7235', '7240', '7245', '7255', '7260', '7295', '7490'].map(c => byCode4.get(c)).filter(Boolean),
       nota21OtrosIngresos: ['4205', '4210', '4220', '4235', '4245', '4250', '4255', '4265', '4295'].map(c => byCode4.get(c)).filter(Boolean),
       nota22GastosAdmin: ['5105', '5110', '5115', '5120', '5125', '5130', '5135', '5140', '5145', '5150', '5155', '5160', '5165', '5195'].map(c => byCode4.get(c)).filter(Boolean),
       nota24GastosVentas: ['5205', '5210', '5215', '5220', '5225', '5230', '5235', '5240', '5245', '5250', '5255', '5260', '5265', '5295'].map(c => byCode4.get(c)).filter(Boolean),

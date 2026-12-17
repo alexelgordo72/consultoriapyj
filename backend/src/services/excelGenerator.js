@@ -8,6 +8,7 @@ class ExcelGenerator {
 
     const { client, yearCurrent, yearPrev, esf, eri, efc, ecp, indicators, accountsLevel4 } = statements;
     const currencyFmt = '$#,##0;($#,##0);"-"';
+    const fmtD=v=>{const M=['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?(+m[3])+' DE '+M[+m[2]-1]+' DE '+m[1]:'31 DE DICIEMBRE DE '+v;};
     const pctFmt = '0.00%';
 
     const styleHeader = (sheet, title) => {
@@ -27,7 +28,7 @@ class ExcelGenerator {
       sheet.getCell('A3').alignment = { horizontal: 'center' };
 
       sheet.mergeCells('A4:F4');
-      sheet.getCell('A4').value = `AL 31 DE DICIEMBRE DE ${yearCurrent} Y ${yearPrev} (Cifras en COP$)`;
+      sheet.getCell('A4').value = `AL ${fmtD(statements.cutoffCurr||yearCurrent)} Y AL ${fmtD(statements.cutoffPrev||yearPrev)} (Cifras en COP$)`;
       sheet.getCell('A4').font = { italic: true, size: 9 };
       sheet.getCell('A4').alignment = { horizontal: 'center' };
     };
@@ -115,7 +116,9 @@ class ExcelGenerator {
       if (item.highlight) row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
       [3, 4, 5, 6].forEach(c => { if (row.getCell(c).value !== null) row.getCell(c).numFmt = currencyFmt; });
     });
-    wsEsf.columns = [{ width: 46 }, { width: 8 }, { width: 22 }, { width: 22 }, { width: 22 }, { width: 22 }];
+    const h6=wsEsf.getRow(6);['% Curr','% Prev','Var. $'].forEach((t,i)=>{const c=h6.getCell(7+i);c.value=t;c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1F4E78'}};});
+    [8,9,10,11,12,15,16,17,18,19,22,23,24,25,26,29,30,31,32,35,36,37,38,39,40].forEach(r=>{const b=r<=19?19:(r<=32?32:(r===40?40:39)),rw=wsEsf.getRow(r);rw.getCell(7).value={formula:`IFERROR(E${r}/E$${b},0)`};rw.getCell(7).numFmt=pctFmt;rw.getCell(8).value={formula:`IFERROR(F${r}/F$${b},0)`};rw.getCell(8).numFmt=pctFmt;rw.getCell(9).value={formula:`E${r}-F${r}`};rw.getCell(9).numFmt=currencyFmt;});
+    wsEsf.columns = [{ width: 46 }, { width: 8 }, { width: 22 }, { width: 22 }, { width: 22 }, { width: 22 }, { width: 12 }, { width: 12 }, { width: 20 }];
 
     // ==================== HOJA 3: ERI ====================
     const wsEri = wb.addWorksheet('ERI_NIIF');
@@ -156,6 +159,7 @@ class ExcelGenerator {
       if (item.highlight) row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
       [3, 4, 5, 6].forEach(c => { row.getCell(c).numFmt = currencyFmt; });
     });
+    if((+client.shares_count||0)>0){const u=wsEri.getRow(21);u.values=['Utilidad por Acción (UPA)','',0,0,statements.upaCurr||0,statements.upaPrev||0];u.font={bold:true};u.getCell(5).numFmt=currencyFmt;u.getCell(6).numFmt=currencyFmt;}
     wsEri.columns = [{ width: 46 }, { width: 8 }, { width: 22 }, { width: 22 }, { width: 22 }, { width: 22 }];
 
     // ==================== HOJA 4: FLUJO DE EFECTIVO Y PATRIMONIO ====================

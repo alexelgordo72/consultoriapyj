@@ -12,7 +12,7 @@ const Login = ({ onLogin }) => {
         setError('');
 
         try {
-            const response = await fetch('http://10.147.17.6:4000/api/auth/login', {
+            const response = await fetch((['5173','5174','4173'].includes(window.location.port)?'http://'+window.location.hostname+':4000':'')+'/api/auth/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ username, password })
@@ -67,7 +67,7 @@ const Login = ({ onLogin }) => {
                     </button>
                 </form>
                 <div className="login-footer">
-                    <p>Usuario: admin | Contraseña: admin123</p>
+                    
                 </div>
             </div>
         </div>

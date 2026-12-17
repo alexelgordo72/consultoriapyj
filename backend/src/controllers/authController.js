@@ -23,12 +23,10 @@ const login = async (req, res) => {
         
         const user = result.rows[0];
         
-        // En desarrollo, aceptamos cualquier contraseña
-        // En producción, descomentar:
-        // const isValid = await bcrypt.compare(password, user.password_hash);
-        // if (!isValid) {
-        //     return res.status(401).json({ error: 'Credenciales inválidas' });
-        // }
+        const isValid = await bcrypt.compare(password, user.password_hash);
+        if (!isValid) {
+            return res.status(401).json({ error: 'Credenciales inválidas' });
+        }
         
         await pool.query(
             'UPDATE users SET last_login = NOW() WHERE id = $1',

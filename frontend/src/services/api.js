@@ -1,4 +1,4 @@
-const API_URL = `http://${window.location.hostname}:4000/api`;
+export const API_URL = (['5173','5174','4173'].includes(window.location.port)?'http://'+window.location.hostname+':4000':'')+'/api';
 
 export function authHeaders(extra = {}) {
   const token = localStorage.getItem('token');
@@ -57,11 +57,11 @@ export async function fetchClientYears(clientId) {
   return res.json();
 }
 
-export async function generateFinancialSummary(clientId, year) {
+export async function generateFinancialSummary(clientId, period) {
   const res = await fetch(`${API_URL}/reports/generate`, {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ clientId, year })
+    body: JSON.stringify({ clientId, cutoffDate: String(period), year: parseInt(String(period).slice(0,4),10) })
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Error calculando estados financieros');

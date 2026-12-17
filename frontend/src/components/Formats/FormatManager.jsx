@@ -11,9 +11,9 @@ const FormatManager = () => {
 
     const downloadFormat = async (formatId) => {
         try {
-            const response = await fetch('http://10.147.17.6:4000/api/reports/pdf', {
+            const response = await fetch((['5173','5174','4173'].includes(window.location.port)?'http://'+window.location.hostname+':4000':'')+'/api/reports/pdf', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer '+(localStorage.getItem('token')||'') },
                 body: JSON.stringify({
                     tenantId: 1,
                     period: '2025-12-31',

@@ -1,5 +1,7 @@
 const express = require('express');
 const router = express.Router();
+const { authenticate } = require('../middleware/auth');
+router.use(authenticate);
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');

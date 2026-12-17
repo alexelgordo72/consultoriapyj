@@ -4,7 +4,7 @@ import { fetchClientYears, generateFinancialSummary, downloadReportFile } from '
 const DELIVERABLES = [
   { id: 'esf', name: '1. Estado de Situación Financiera (ESF)', desc: 'Balance general comparativo NIIF y consolidado' },
   { id: 'eri', name: '2. Estado de Resultados Integral (ERI)', desc: 'Ingresos, costos, gastos y utilidad neta' },
-  { id: 'efc', name: '3. Estado de Flujos de Efectivo (EFC)', desc: 'Método indirecto: operación, inversión y financiación' },
+  { id: 'efc', name: '3. Estado de Flujos de Efectivo (EFE / EFC)', desc: 'Método indirecto: operación, inversión y financiación' },
   { id: 'ecp', name: '4. Estado de Cambios en el Patrimonio', desc: 'Variaciones de capital, reservas y ganancias acumuladas' },
   { id: 'indicadores', name: '5. Indicadores Financieros', desc: 'Liquidez, endeudamiento, ROA, ROE y márgenes' },
   { id: 'notas', name: '6. Notas a los Estados Financieros NIIF', desc: 'Revelaciones y desgloses contables Notas 1 a 30' },
@@ -14,29 +14,26 @@ const DELIVERABLES = [
 ];
 
 const Reports = ({ selectedClient }) => {
-  const [years, setYears] = useState([2025, 2024]);
-  const [selectedYear, setSelectedYear] = useState(2025);
+  const [periods, setPeriods] = useState(['2025-12-31','2024-12-31']);
+  const [selectedPeriod, setSelectedPeriod] = useState('2025-12-31');
   const [summary, setSummary] = useState(null);
   const [downloading, setDownloading] = useState('');
 
   useEffect(() => {
     if (selectedClient?.id) {
       fetchClientYears(selectedClient.id).then(res => {
-        if (res.years?.length) {
-          setYears(res.years);
-          setSelectedYear(res.years[0]);
-        }
+        const ls=res.periods?.length?res.periods:(res.years||[]).map(y=>`${y}-12-31`);if(ls.length){setPeriods(ls);setSelectedPeriod(ls[0]);}
       });
     }
   }, [selectedClient]);
 
   useEffect(() => {
-    if (selectedClient?.id && selectedYear) {
-      generateFinancialSummary(selectedClient.id, selectedYear)
+    if (selectedClient?.id && selectedPeriod) {
+      generateFinancialSummary(selectedClient.id, selectedPeriod)
         .then(setSummary)
         .catch(err => console.error(err));
     }
-  }, [selectedClient, selectedYear]);
+  }, [selectedClient, selectedPeriod]);
 
   const handleDownloadPDF = async (reportId) => {
     setDownloading(reportId);
@@ -44,8 +41,8 @@ const Reports = ({ selectedClient }) => {
       const safeName = (selectedClient?.name || 'Cliente').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 25);
       await downloadReportFile(
         'pdf',
-        { clientId: selectedClient.id, year: selectedYear, reportType: reportId },
-        `${reportId.toUpperCase()}_${safeName}_${selectedYear}.pdf`
+        { clientId: selectedClient.id, cutoffDate: selectedPeriod, year: parseInt(selectedPeriod.slice(0,4),10), reportType: reportId },
+        `${reportId.toUpperCase()}_${safeName}_${selectedPeriod}.pdf`
       );
     } catch (e) {
       alert('❌ ' + e.message);
@@ -60,8 +57,8 @@ const Reports = ({ selectedClient }) => {
       const safeName = (selectedClient?.name || 'Cliente').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 25);
       await downloadReportFile(
         'excel',
-        { clientId: selectedClient.id, year: selectedYear },
-        `NIIF_Consolidado_${safeName}_${selectedYear}.xlsx`
+        { clientId: selectedClient.id, cutoffDate: selectedPeriod, year: parseInt(selectedPeriod.slice(0,4),10) },
+        `NIIF_Consolidado_${safeName}_${selectedPeriod}.xlsx`
       );
     } catch (e) {
       alert('❌ ' + e.message);
@@ -76,9 +73,9 @@ const Reports = ({ selectedClient }) => {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'white', padding: '16px 20px', borderRadius: '12px', marginBottom: '20px' }}>
         <div>
-          <label style={{ marginRight: '10px', fontWeight: 'bold' }}>Año de Corte:</label>
-          <select value={selectedYear} onChange={e => setSelectedYear(Number(e.target.value))} style={{ padding: '8px 12px', borderRadius: '6px' }}>
-            {years.map(y => <option key={y} value={y}>{y}</option>)}
+          <label style={{ marginRight: '10px', fontWeight: 'bold' }}>Fecha de Corte:</label>
+          <select value={selectedPeriod} onChange={e => setSelectedPeriod(e.target.value)} style={{ padding: '8px 12px', borderRadius: '6px' }}>
+            {periods.map(d => <option key={d} value={d}>{d}</option>)}
           </select>
         </div>
 
@@ -94,17 +91,17 @@ const Reports = ({ selectedClient }) => {
       {summary && summary.esf && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px', marginBottom: '20px' }}>
           <div className="dashboard-card">
-            <h3>Activos Totales ({selectedYear})</h3>
+            <h3>Activos Totales ({selectedPeriod})</h3>
             <div className="number" style={{ fontSize: '20px' }}>{fmt(summary.esf.totalActivoCurr)}</div>
             <div className="label">Anterior: {fmt(summary.esf.totalActivoPrev)}</div>
           </div>
           <div className="dashboard-card">
-            <h3>Pasivos Totales ({selectedYear})</h3>
+            <h3>Pasivos Totales ({selectedPeriod})</h3>
             <div className="number" style={{ fontSize: '20px' }}>{fmt(summary.esf.totalPasivoCurr)}</div>
             <div className="label">Anterior: {fmt(summary.esf.totalPasivoPrev)}</div>
           </div>
           <div className="dashboard-card">
-            <h3>Patrimonio Total ({selectedYear})</h3>
+            <h3>Patrimonio Total ({selectedPeriod})</h3>
             <div className="number" style={{ fontSize: '20px' }}>{fmt(summary.esf.totalPatrimonioCurr)}</div>
             <div className="label">Cuadre: {fmt(summary.esf.cuadreDiffCurr)}</div>
           </div>
